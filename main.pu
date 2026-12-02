@@ -1,0 +1,138 @@
+import os
+import sqlite3
+import phonenumbers
+
+from telegram import Update
+from telegram.ext import (
+    Application,
+    CommandHandler,
+    ContextTypes
+)
+
+TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+
+db = sqlite3.connect("users.db", check_same_thread=False)
+
+db.execute("""
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY
+)
+""")
+db.commit()
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+
+    db.execute(
+        "INSERT OR IGNORE INTO users VALUES (?)",
+        (user.id,)
+    )
+    db.commit()
+
+    await update.message.reply_text(
+        "👑 WELCOME TO NYX BAN CHECKER\n\n"
+        "🔥 Ultimate Number Checker\n\n"
+        "Commands:\n"
+        "/check +234XXXXXXXXXX\n"
+        "/help\n"
+        "/about\n\n"
+        "Powered by NYX"
+    )
+
+
+async def check(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.args:
+        await update.message.reply_text(
+            "Usage: /check +234XXXXXXXXXX"
+        )
+        return
+
+    number = context.args[0]
+
+    try:
+        parsed = phonenumbers.parse(number, None)
+
+        if not phonenumbers.is_valid_number(parsed):
+            await update.message.reply_text(
+                "❌ Invalid phone number."
+            )
+            return
+
+        country = phonenumbers.region_code_for_number(parsed)
+
+        await update.message.reply_text(
+            "👑 NYX NUMBER REPORT\n\n"
+            f"📱 Number: {number}\n"
+            f"🌍 Country: {country}\n"
+            "✅ Number format: VALID\n"
+            "🔍 WhatsApp ban status: UNKNOWN\n\n"
+            "WhatsApp does not provide a public "
+            "API for checking bans on arbitrary numbers."
+        )
+
+    except Exception:
+        await update.message.reply_text(
+            "❌ Invalid number. Use international format."
+        )
+
+
+async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "/start - Start bot\n"
+        "/check - Check number format\n"
+        "/about - About bot\n"
+        "/stats - Admin statistics"
+    )
+
+
+async def about(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "🔥 NYX BAN CHECKER\n"
+        "Version: 1.0\n"
+        "Developer: NYX"
+    )
+
+
+async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if update.effective_user.id != ADMIN_ID:
+        return
+
+    total = db.execute(
+        "SELECT COUNT(*) FROM users"
+    ).fetchone()[0]
+
+    await update.message.reply_text(
+        f"👑 NYX ADMIN PANEL\n\nTotal users: {total}"
+    )
+
+
+def main():
+    if not TOKEN:
+        raise ValueError("BOT_TOKEN is missing")
+
+    app = Application.builder().token(TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("check", check))
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("about", about))
+    app.add_handler(CommandHandler("stats", stats))
+
+    render_url = os.getenv("RENDER_EXTERNAL_URL")
+    port = int(os.getenv("PORT", "10000"))
+
+    if not render_url:
+        raise ValueError("RENDER_EXTERNAL_URL is missing")
+
+    app.run_webhook(
+        listen="0.0.0.0",
+        port=port,
+        url_path="telegram",
+        webhook_url=f"{render_url}/telegram"
+    )
+
+
+if __name__ == "__main__":
+    main()
